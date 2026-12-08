@@ -6,7 +6,7 @@ An interactive ShinyApp that takes your TLC results and turns them into predicte
 
 ## Getting Started
 
-You can access the app on any device at [ansonc.shinyapps.io/TLC-Chromatogram/](ansonc.shinyapps.io/TLC-Chromatogram/). To run it locally, download the app.R and run it in RStudio.
+You can access the app on any device at [ansonc.shinyapps.io/TLC-Chromatogram/](https://ansonc.shinyapps.io/TLC-Chromatogram/). To run it locally, download the app.R and run it in RStudio.
 
 This app simulates normal phase hand-packed silica chromatograms from TLC data. It is meant to be an aid to the benchtop chemist who typically still runs tonnes of hand columns. The model uses a simple plug-flow + dispersion model to generate ideal gaussian peaks at the calculated retention volumes (V'r), as described by Fair and Kormos in their 2008 publication. 
 
