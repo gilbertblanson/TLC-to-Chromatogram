@@ -39,43 +39,59 @@ calc_Vr <- function(Vm, rf) {
   return(Vm * (1 + ((1 - rf) / rf)) * 0.64)
 }
 # bandsize (Vb)
-calc_bandsize <- function(Vm, efficiency){
-  Vb <- 4 * Vm/sqrt(efficiency)
+calc_bandsize <- function(Vr, efficiency){
+  Vb <- 4 * Vr/sqrt(efficiency)
   return(Vb)
 }
 #Elution curve calculation (y)
 elution_curve <- function(x, Vr, Xa, bandsize) {
   Xa * exp( -(x - Vr)^2 / (bandsize/2.8)^2 )
 }
-#gen layers for plot
-line_layer_add <- function(plot, funct, label){
-  plot + geom_function(fun = funct, aes(colour = label), n = 400)
-}
 #regression function for predicted Rfs
 perform_regression <- function(data) {
-  if(nrow(data) < 2) {
-    return(c(1, 0.0001, 1)) #lol
+  model <- gsl_nls(
+    Rf ~ (a + phi_nought * solvent_percent)^(m),
+    data,
+    start = list(phi_nought = 0.1, m = 0.5, a = 0.3),
+    algorithm = "lm",
+    control = list(scale = "levenberg"),
+    lower = list(phi_nought = 0, m = 0, a = 0)
+  )
+  total_sum_squares <- sum((data$Rf - mean(data$Rf))^2)
+  r_squared <- if (total_sum_squares == 0) {
+    NA_real_
   } else {
-    gsl_nls(Rf ~ (a + phi_nought * solvent_percent)^(m),  #According to Jandera's simplification of Snyder's model
-            data, 
-            start = list(phi_nought = 0.1, m = 0.5, a = 0.3),
-            algorithm = "lm",
-            control = list(scale = "levenberg"),
-            lower = list(phi_nought = 0, m = 0, a = 0)) %>%
-      coef()
+    1 - sum(residuals(model)^2) / total_sum_squares
   }
+
+  list(coefficients = coef(model), r_squared = r_squared)
 }
 
 #--------------------------------------------------------------------------------------------------------
 #UI------------------------------------------------------------------------------------------------------
 accordion_filters <- accordion(
   accordion_panel(
+    tags$head( tags$style(HTML(
+      "
+        input[type=number] {
+              -moz-appearance:textfield;
+        }
+        input[type=number]::{
+              -moz-appearance:textfield;
+        }
+        input[type=number]::-webkit-outer-spin-button,
+        input[type=number]::-webkit-inner-spin-button {
+              -webkit-appearance: none;
+              margin: 0;
+        }
+    "
+    )) ),
     title = "Data Entry", 
     icon = bs_icon("menu-app"),
     selectInput("data_entry", "Rf values:", c("Empirical", "Predicted"), selected = "Empirical" ),
     numericInput("crude_mass", "Crude Mass (g)", 0.5, min = 0),
-    uiOutput("no_spots_ui"),
-    #numericInput("no_spots", "Number of Spots", value = 3, min = 1, step = 1),
+    #uiOutput("no_spots_ui"),
+    numericInput("no_spots", "Number of Spots", value = 3, min = 1, step = 1),
     rHandsontableOutput("Xa"),
     conditionalPanel(
       condition = "input.data_entry == 'Empirical'",
@@ -85,11 +101,11 @@ accordion_filters <- accordion(
       condition = "input.data_entry == 'Predicted'",
       sliderInput("chosen_solvent_percent", "Strong solvent %", 0, 100, 15, animate = animationOptions(interval = 800, loop = TRUE), post="%"),
       span("Spot data", tooltip(bs_icon("info-circle"),
-                                p("Input at least 2 Rf values for each spot. You can add/remove datapoints by right clicking and navigating the pop-up menu.")
+                                p("Input at least 3 Rf values for each spot. You can add/remove datapoints by right clicking and navigating the pop-up menu.")
       ) 
       ),
       rHandsontableOutput("data"),
-      textOutput("pred")
+      tableOutput("pred")
     )
   ),
   accordion_panel(
@@ -102,59 +118,65 @@ accordion_filters <- accordion(
   )
 )
 
-ui <- fluidPage(
+ui <- page_navbar(
   title = "Chromatogram Simulator",
-  page_sidebar(
-    sidebar = sidebar(accordion_filters, width = 350),
-    
-    #Main
-    layout_columns(
-      col_widths = c(6, 6, 9, 3, 12, 12),
-      fill = FALSE,
-      value_box(
-        title = "Recommended Silica (g)",
-        value = textOutput("rec_sil"),
-        showcase = bs_icon("bar-chart"),
-        p("Selected silica"),
-        textOutput("user_sil")
-      ),
-      value_box(
-        title = "Recommended Fraction Size (mL)",
-        value = textOutput("rec_frac"),
-        showcase = bs_icon("graph-up"),
-        p("Selected fraction size"),
-        textOutput("user_frac")
-      ),
-      card(card_header("Chromatogram",
-                       popover(
-                         #Plot settings go here!
-                         title = "Plot settings",
-                         bs_icon("gear"),
-                         radioButtons("x_axis_scale", "X axis:", 
-                                      c("mL Eluent" = "ml", 
-                                        "Fractions" = "frac", 
-                                        "Column Volumes" = "cv"), 
-                                      selected = "ml"),
-                         radioButtons("frac_lines", "Show fraction lines:", 
-                                      c("Yes" = "y", "No" = "n"), 
-                                      selected = "n")
-                       ),
-                       class = "d-flex justify-content-between"),
-           plotlyOutput(outputId = "chromatogram"),
-           max_height = 500
-      ),
-      
-      card( card_header("TLC"), plotOutput(outputId = "tlc"), max_height = 500 ), 
-      
-      card( card_header("Separation details"), tableOutput("resolution") ),
-      #Gutter---------------------------------------------------------------------------------------------
-      tags$div("This Shiny app is based off the work of J. D. Fair and C. M. Kormos, Journal of Chromatography A, 2008, 1211, 49–54.",tags$br(),
-               "Rf prediction algorithm is based off of P. Kręcisz, K. Czarnecka and P. Szymański, Journal of Chromatographic Science, 2022, 60, 472–477.", tags$br(),
-               "Code and documentation can be found on ", tags$a("Github", href = "https://github.com/gilbertblanson/TLC-to-Chromatogram"),
-               style = "font-size:10px;")
-    )
-    
-  )
+  nav_panel("Chromatogram",
+            layout_sidebar(
+              sidebar = sidebar(accordion_filters, width = 350),
+              
+              #Main
+              layout_columns(
+                col_widths = c(6, 6, 9, 3, 12, 12),
+                fill = FALSE,
+                value_box(
+                  title = "Recommended Silica (g)",
+                  value = textOutput("rec_sil"),
+                  showcase = bs_icon("bar-chart"),
+                  p("Selected silica"),
+                  textOutput("user_sil")
+                ),
+                value_box(
+                  title = "Recommended Fraction Size (mL)",
+                  value = textOutput("rec_frac"),
+                  showcase = bs_icon("graph-up"),
+                  p("Selected fraction size"),
+                  textOutput("user_frac")
+                ),
+                card(card_header("Chromatogram",
+                                 popover(
+                                   #Plot settings go here!
+                                   title = "Plot settings",
+                                   bs_icon("gear"),
+                                   radioButtons("x_axis_scale", "X axis:", 
+                                                c("mL Eluent" = "ml", 
+                                                  "Fractions" = "frac", 
+                                                  "Column Volumes" = "cv"), 
+                                                selected = "ml"),
+                                   radioButtons("frac_lines", "Show fraction lines:", 
+                                                c("Yes" = "y", "No" = "n"), 
+                                                selected = "n")
+                                 ),
+                                 class = "d-flex justify-content-between"),
+                     plotlyOutput(outputId = "chromatogram"),
+                     max_height = 500
+                ),
+                
+                card( card_header("TLC"), plotOutput(outputId = "tlc"), max_height = 500 ), 
+                
+                card( card_header("Separation details"), tableOutput("resolution") ),
+                #Gutter---------------------------------------------------------------------------------------------
+                tags$div("This Shiny app is based off the work of J. D. Fair and C. M. Kormos, Journal of Chromatography A, 2008, 1211, 49–54.",tags$br(),
+                         "Rf prediction algorithm is based off of P. Kręcisz, K. Czarnecka and P. Szymański, Journal of Chromatographic Science, 2022, 60, 472–477.", tags$br(),
+                         "Code and documentation can be found on ", tags$a("Github", href = "https://github.com/gilbertblanson/TLC-to-Chromatogram"),
+                         style = "font-size:10px;")
+                )
+              )
+            ),
+  nav_panel("About", 
+            fluidPage(
+              "Coming soon"
+              )
+            )
 )
 
 
@@ -180,6 +202,7 @@ server <- function(input, output, session) {
   #update values
   observe(priority = 10, {
     req(input$no_spots)
+    req(input$no_spots > 0)
     pred_values$no_spots = input$no_spots
   })
   
@@ -239,32 +262,45 @@ server <- function(input, output, session) {
   
   ##USER TLC DATA INPUT -- RF PREDICTION ---------------------------------------------------------------------------------------- 
   
-  # Group by spot and perform regression for each group
-  #Issues here: still run even when input$data_entry is = predicted
-  predict_data_coef <- reactive({ 
+  # Group by spot and perform regression for each group only in Predicted mode
+  predict_data_coef <- reactive({
+    req(input$data_entry == "Predicted")
     validate(
       need(any(is.na(pred_values$data)) == FALSE, "Please populate all cells")
     )
+    spot_counts <- table(pred_values$data$spot)
+    # gsl_nls needs at least three input rows for this three-parameter fit.
+    req(length(spot_counts) > 0, all(spot_counts >= 3))
     pred_values$data %>% group_split(spot) %>% map(perform_regression)
-  }) %>% 
-    bindCache(pred_values$data)
-  
+  }) %>%
+    bindCache(input$data_entry, pred_values$data)
+
   # Apply the function to each element of predict_data_coef
   predicted_rf_values <- reactive({
-    predicted_rf_values <- try(sapply(predict_data_coef(), function(x) (x[[3]] + x[[1]]*input$chosen_solvent_percent)^x[[2]] ) )
-    predicted_rf_values[predicted_rf_values > 1] <- 1
-    predicted_rf_values[predicted_rf_values < 0] <- 0
-    return(predicted_rf_values)
-  }) %>% bindCache(predict_data_coef(), input$chosen_solvent_percent)
+    req(input$data_entry == "Predicted")
+    fits <- predict_data_coef()
+    rf_values <- vapply(fits, function(fit) {
+      coefficients <- fit$coefficients
+      (coefficients[["a"]] +
+         coefficients[["phi_nought"]] * input$chosen_solvent_percent)^coefficients[["m"]]
+    }, numeric(1))
+    pmin(1, pmax(0, rf_values))
+  }) %>% bindCache(input$data_entry, predict_data_coef(), input$chosen_solvent_percent)
   
   #outputs & editable tables
-  output$pred <- renderText({
+  output$pred <- renderTable({
+    spot_counts <- table(pred_values$data$spot)
     validate(
-      need( any(table(pred_values$data$spot) < 2) == FALSE, "Error: each spot requires at least two data points")
+      need(length(spot_counts) > 0 && all(spot_counts >= 3),
+           "You need at least 3 Rf values per spot.")
     )
-    c("Predicted Rf:", round(predicted_rf_values(), 2)
+    fits <- predict_data_coef()
+    tibble(
+      Spot = paste("Spot", seq_along(fits)),
+      `Predicted Rf` = sprintf("%.2f", predicted_rf_values()),
+      `R-squared` = round(vapply(fits, `[[`, numeric(1), "r_squared"), 3)
     )
-  })
+  }, rownames = FALSE, digits = 3)
   
   output$Xa <- renderRHandsontable( rhandsontable(as.matrix(pred_values$Xa)%>%`colnames<-`("Mass Balance")) )
   
@@ -288,26 +324,25 @@ server <- function(input, output, session) {
   
   #load Rf/Xa data into calculations
   observe({
+    # Keep predicted-Rf regression out of the empirical input dependency path.
     if (input$data_entry == "Empirical") {
       req(length(pred_values$emp_Rf) == length(pred_values$Xa) )
       rv$tlc_data <- tibble("Rf" = pred_values$emp_Rf, "Xa" = pred_values$Xa)
     } else {
-      req(predicted_rf_values())
       #Stop app from crashing when number of predicted values doesn't match length of Xa (because we're still inputting the values)
-      req(length(predicted_rf_values()) == length(pred_values$Xa) )
-      rv$tlc_data <- tibble("Rf" = predicted_rf_values(), "Xa" = pred_values$Xa) 
+      predicted_rf <- predicted_rf_values()
+      req(length(predicted_rf) == length(pred_values$Xa) )
+      rv$tlc_data <- tibble("Rf" = predicted_rf, "Xa" = pred_values$Xa)
     }
-  }) %>%
-    bindEvent({
-      input$data_entry
-      predicted_rf_values()
-      pred_values$emp_Rf
-      pred_values$Xa
-    }, label = "TLC table")
+  }, label = "TLC table")
   
   
   #do calculations
   observe({ 
+    req(is.data.frame(rv$tlc_data),
+        all(c("Rf", "Xa") %in% names(rv$tlc_data)),
+        nrow(rv$tlc_data) > 0)
+
     rv$is_hard <- any(diff(sort(rv$tlc_data$Rf)) < 0.2)
     #Calculate efficiency of each spot (N) and column silica mass
     if (rv$is_hard) {
@@ -394,25 +429,29 @@ server <- function(input, output, session) {
   
   
   output$chromatogram <- renderPlotly({
-    req(rv$tlc_data$bandsize)
+    req(is.data.frame(rv$tlc_data),
+        all(c("Vr", "Xa", "bandsize") %in% names(rv$tlc_data)))
     
-    # Generate list of functions to plot with all but x already applied
-    partials_list <- mapply(FUN=partial,
-                            Vr=rv$tlc_data$Vr,
-                            Xa=rv$tlc_data$Xa,
-                            bandsize=rv$tlc_data$bandsize,
-                            MoreArgs=list(`.f`=elution_curve))
+    # Calculate every spot on one shared grid to avoid a plot layer per peak.
+    plot_data <- tidyr::expand_grid(
+      x = seq(0, rv$Vm * 10, length.out = 400),
+      spot = seq_len(nrow(rv$tlc_data))
+    ) %>%
+      mutate(
+        intensity = elution_curve(
+          x,
+          rv$tlc_data$Vr[spot],
+          rv$tlc_data$Xa[spot],
+          rv$tlc_data$bandsize[spot]
+        ),
+        spot = factor(
+          paste("Spot", spot),
+          levels = paste("Spot", seq_len(nrow(rv$tlc_data)))
+        )
+      )
     
-    # Data to plot. Defining the domain for the plotted functions.
-    plot_data <- data.frame(x = seq(0, rv$Vm * 10, length.out = 10))
-    
-    # Initial plot object
-    init_plot <- ggplot(plot_data, aes(x=x))
-    
-    # Generate layers and accumulate to plot object with label
-    comb_plot <- reduce(.x = seq_along(partials_list),
-                        .f = function(p, i) line_layer_add(p, partials_list[[i]], paste0("Spot ", i)),
-                        .init = init_plot)
+    comb_plot <- ggplot(plot_data, aes(x = x, y = intensity, colour = spot)) +
+      geom_line()
     
     #show fraction lines if selected
     if(input$frac_lines == "y"){
