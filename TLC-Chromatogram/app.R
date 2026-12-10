@@ -36,7 +36,7 @@ calc_Vm <- function(SiOg){
 }
 # Retention volume (Vr)
 calc_Vr <- function(Vm, rf) {
-  return(Vm * (1 + ((1 - rf) / rf)) * 0.64)
+  return(Vm * (1 + (0.8526*(1 - rf) / rf) + 0.9442))
 }
 # bandsize (Vb)
 calc_bandsize <- function(Vr, efficiency){
