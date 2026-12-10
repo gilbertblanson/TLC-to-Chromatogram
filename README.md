@@ -17,7 +17,18 @@ k' = (a + bx)^(m)
 Using the following relationship between k' and Rf, the equation can be modified like so:
 
 k' = (1 - Rf)/Rf
+
 Rf = (a + bx)^(-m)
+
+To convert that to elution volume, Fair and Kormos used the following equation:
+
+V_R' = V_v * (1 + k) * C = (V_v/R_F) * C, where C is a correction constant = 0.64.
+
+With new data provided by Xu Hao ([link](https://github.com/woshixuhao/Discovery_of_column_chromatography/tree/main/data)), the equation was refined to the following:
+
+V_R' = V_v * 0.9329*(1 - Rf)/Rf + 0.8787
+
+This is the equation implemented in the program.
 
 Words of warning when using the program:
 -  This was specifically developed for manual flash columns using normal phase silica, 40–63 µm (230–400 mesh), 60 Å pore size, pH range of 6.5–7.5. Commercial silica cartridges have different efficiencies and thus the observed V'r and bandwidth may differ. Most autocolumn companies have their own proprietary optimisation software, it is recommended to use that instead.
