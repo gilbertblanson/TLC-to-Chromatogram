@@ -300,7 +300,7 @@ ui <- page_navbar(
       
       # Model Improvements Card
       card(
-        card_header("Key Algorithmic Improvements"),
+        card_header("Changes to the Original Spreadsheet"),
         tags$ul(
           tags$li(
             strong("Peak Center (V_R): "),
@@ -333,7 +333,7 @@ ui <- page_navbar(
       
       # Column Support Card
       card(
-        card_header("Commercial & Manually Packed Column Support"),
+        card_header("Supports both Manual and Commercial Columns"),
         p(
           "The program supports the simulation of both commerially packed and manually packed columns. You can toggle between the two in",
           strong("Optional Settings"),
@@ -374,13 +374,13 @@ ui <- page_navbar(
       
       # Combined Benchmark Chart & Metrics Table Card
       card(
-        card_header("Model Validation: Benchmark Error & Accuracy Metrics (n = 1,473 Runs)"),
+        card_header("Model Validation"),
         plotOutput("about_benchmark_plot", height = "280px"),
         tags$hr(),
         tableOutput("about_metrics_table"),
         tags$small(
           class = "text-muted",
-          "Benchmarked across 1,473 matched flash chromatography runs (67 compounds across 4 g, 4g+4g, and 25 g silica cartridges; ideal window Rf > 0.05). Lower MAE and RMSE indicate higher accuracy."
+          "Benchmarked across 1473 flash chromatography runs from the dataset by by Xu et al. Lower MAE and RMSE indicate higher accuracy."
         )
       ),
       
