@@ -20,12 +20,17 @@ theme_set(theme_bw())
 
 # Component-specific mass loading ratio on silica (g analyte / g SiO2)
 calc_LA <- function(Xa, crude_mass, SiOg) {
-  ifelse(SiOg > 0, (Xa * crude_mass) / SiOg, 0)
+  if (is.na(SiOg) || SiOg <= 0) {
+    return(rep(0, length(Xa)))
+  }
+  (Xa * crude_mass) / SiOg
 }
 
 # Unified effective plate number (Neff) across easy and hard separations
 calc_Neff <- function(L_A) {
-  ifelse(L_A <= 0, 100, pmin(100, 5.54 * (L_A ^ (-0.442))))
+  eff <- 5.54 * (pmax(L_A, 1e-12) ^ (-0.442))
+  eff[is.na(L_A) | L_A <= 0] <- 100
+  pmin(100, eff)
 }
 
 # Recommended total silica mass (SiO_g) based on Still's guidelines
@@ -53,7 +58,7 @@ calc_alpha <- function(column_type = "commercial") {
 
 calc_beta <- function(SiOg, column_type = "commercial") {
   if (column_type == "commercial") {
-    ifelse(SiOg > 0, 0.48 + 1.95 / SiOg, 0.48)
+    if (is.na(SiOg) || SiOg <= 0) 0.48 else 0.48 + 1.95 / SiOg
   } else {
     0.64
   }
@@ -406,7 +411,7 @@ ui <- page_navbar(
 
 server <- function(input, output, session) {
   pred_values <- reactiveValues(
-    data = tibble(
+    data = tibble( #placeholder data
       "spot" = factor(c(1, 2, 3, 1, 2, 3, 1, 2, 3), levels = 1:3),
       "solvent_percent" = c(10, 10, 10, 15, 15, 15, 20, 20, 20),
       "Rf" = c(0.54, 0.23, 0.1, 0.64, 0.42, 0.17, 0.7, 0.56, 0.28)
@@ -430,7 +435,7 @@ server <- function(input, output, session) {
   
   observe({
     req(input$Xa)
-    pred_values$Xa <- as.vector(hot_to_r(input$Xa))
+    pred_values$Xa <- as.numeric(unlist(hot_to_r(input$Xa), use.names = FALSE))
   })
   
   observe(label = "val_update", priority = 1, {
