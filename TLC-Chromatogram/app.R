@@ -2,13 +2,10 @@ library(shiny)
 library(bslib)
 library(bsicons)
 library(rhandsontable)
-library(DT)
 library(tidyverse)
-library(ggplot2)
 library(ggtext)
 library(plotly)
 library(gslnls)
-library(purrr)
 
 cbbPalette <- c(
   '#EE7733', '#0077BB', '#33BBEE', '#EE3377', '#CC3311', '#009988', '#BBBBBB'
@@ -26,14 +23,14 @@ calc_LA <- function(Xa, crude_mass, SiOg) {
   (Xa * crude_mass) / SiOg
 }
 
-# Unified effective plate number (Neff) across easy and hard separations
+# Effective plate number (Neff)
 calc_Neff <- function(L_A) {
   eff <- 5.54 * (pmax(L_A, 1e-12) ^ (-0.442))
   eff[is.na(L_A) | L_A <= 0] <- 100
   pmin(100, eff)
 }
 
-# Recommended total silica mass (SiO_g) based on Still's guidelines
+# Recommended total silica (SiO_g) based on Still
 # Easy: when deltaRf >= 0.2; Hard: when deltaRf < 0.2
 siog_easy <- function(crude_mass) {
   return(59.8 * crude_mass)
@@ -99,7 +96,7 @@ elution_curve <- function(x, Vr, Xa, bandsize, L_A = 0) {
   Xa * (2 / omega) * dnorm(z) * pnorm(lam * z)
 }
 
-# Regression function for predicted Rfs
+# Regression function (Jandera) for predicted Rfs
 perform_regression <- function(data) {
   model <- gsl_nls(
     Rf ~ (a + phi_nought * solvent_percent)^(m),
@@ -127,9 +124,6 @@ accordion_filters <- accordion(
       tags$style(HTML(
         "
         input[type=number] {
-          -moz-appearance:textfield;
-        }
-        input[type=number]::{
           -moz-appearance:textfield;
         }
         input[type=number]::-webkit-outer-spin-button,
@@ -460,14 +454,22 @@ server <- function(input, output, session) {
     bindEvent(pred_values$no_spots)
   
   ## USER TLC DATA INPUT -- ISOCRATIC --------------------------------------------------------------------
-  observe({
-    map(1:pred_values$no_spots, ~ {
-      observeEvent(input[[paste0("Spot ", .x)]], {
-        pred_values$emp_Rf[.x] <- input[[paste0("Spot ", .x)]]
-      })
-    })
-  }) %>%
-    bindEvent(pred_values$no_spots)
+  observeEvent(
+    lapply(
+      seq_len(pred_values$no_spots),
+      function(i) input[[paste0("Spot ", i)]]
+    ),
+    {
+      for (i in seq_len(pred_values$no_spots)) {
+        value <- input[[paste0("Spot ", i)]]
+        if (!is.null(value)) {
+          pred_values$emp_Rf[i] <- value
+        }
+      }
+    },
+    ignoreNULL = FALSE,
+    label = "empirical_rf_update"
+  )
   
   output$sliders <- renderUI({
     sliders <- map(1:pred_values$no_spots, ~ {
@@ -555,12 +557,11 @@ server <- function(input, output, session) {
   rv <- reactiveValues(
     tlc_data = NULL,
     is_hard = NULL,
+    recommended_silica = NULL,
     silica_mass = NULL,
     Vcol = NULL,
     Vm = NULL,
-    plotdata = data.frame("solvent" = rep(0, length = 500)),
     sep = NULL,
-    comb_plot = NULL,
     fraction_size = NULL,
     less_than_still = NULL
   )
@@ -592,20 +593,17 @@ server <- function(input, output, session) {
     
     # Recommended silica mass based on separation difficulty
     if (rv$is_hard) {
-      rv$silica_mass <- siog_hard(input$crude_mass)
+      rv$recommended_silica <- siog_hard(input$crude_mass)
     } else {
-      rv$silica_mass <- siog_easy(input$crude_mass)
+      rv$recommended_silica <- siog_easy(input$crude_mass)
     }
+    rv$silica_mass <- rv$recommended_silica
     
     rv$less_than_still <- FALSE
     # Override if user supplies custom silica mass
     if (!is.na(input$user_silica) && input$user_silica != 0) {
       rv$silica_mass <- input$user_silica
-      rv$less_than_still <- if_else(
-        rv$is_hard,
-        input$user_silica < siog_hard(input$crude_mass),
-        input$user_silica < siog_easy(input$crude_mass)
-      )
+      rv$less_than_still <- input$user_silica < rv$recommended_silica
     }
     
     # Component-specific mass loading ratio (L_A) and unified effective plates (Neff)
@@ -694,14 +692,7 @@ server <- function(input, output, session) {
   output$user_frac <- renderText(round(rv$fraction_size, 2))
   output$rec_frac <- renderText(round(rv$Vm / 3, 2))
   output$user_sil <- renderText(round(rv$silica_mass, 2))
-  output$rec_sil <- renderText({
-    rec <- if (isTRUE(rv$is_hard)) {
-      siog_hard(input$crude_mass)
-    } else {
-      siog_easy(input$crude_mass)
-    }
-    round(rec, 2)
-  })
+  output$rec_sil <- renderText(round(rv$recommended_silica, 2))
   
   #---------------------------------------------------------------------------------------------------------
   # PLOTTING -----------------------------------------------------------------------------------------------
