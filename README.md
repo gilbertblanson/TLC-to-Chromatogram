@@ -2,13 +2,13 @@
 
 ![](https://github.com/gilbertblanson/TLC-to-Chromatogram/blob/main/demoapp.gif)
 
-An interactive ShinyApp that takes your TLC results and turns them into predicted chromatograms for manual silica column chromatography.
+An interactive ShinyApp that takes your TLC results and turns them into predicted chromatograms for manual or commercial silica column chromatography.
 
 ## Getting Started
 
 You can access the app on any device at [ansonc.shinyapps.io/TLC-Chromatogram/](https://ansonc.shinyapps.io/TLC-Chromatogram/). To run it locally, download the app.R and run it in RStudio.
 
-This app simulates normal phase hand-packed silica chromatograms from TLC data. It is meant to be an aid to the benchtop chemist who typically still runs tonnes of hand columns. The model uses a simple plug-flow + dispersion model to generate ideal gaussian peaks at the calculated retention volumes (V'r), as described by Fair and Kormos in their 2008 publication. 
+This app simulates normal-phase silica chromatograms from TLC data for both manually packed columns and commercial pre-packed cartridges. It is meant to be an aid to the benchtop chemist who typically still runs tonnes of hand columns. The model uses a plug-flow + dispersion model to generate peaks at the calculated retention volumes (V'r), as described by Fair and Kormos in their 2008 publication.
 
 Beyond base functionality, prediction of Rfs at different percents of the more polar solvent has been built in as well. The regression model was derived from a capacity factor (k') model first presented by Jandera and Churáček:
 
